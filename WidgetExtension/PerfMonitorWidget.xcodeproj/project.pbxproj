@@ -1,0 +1,113 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		AE0100000000000000000001 = {
+			isa = PBXProject;
+			buildConfigurationList = AE0100000000000000000002;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			knownRegions = (en, Base);
+			mainGroup = AE0100000000000000000003;
+			productRefGroup = AE0100000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (AE0100000000000000000006);
+		};
+		AE0100000000000000000002 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (AE010000000000000000000A);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AE0100000000000000000003 = {
+			isa = PBXGroup;
+			children = (AE0100000000000000000005, AE010000000000000000000D, AE0100000000000000000004);
+			sourceTree = "<group>";
+		};
+		AE0100000000000000000004 = {
+			isa = PBXGroup;
+			children = (AE0100000000000000000007);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AE0100000000000000000005 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ../Sources/PerfMonitorWidget/PerfMonitorWidget.swift;
+			sourceTree = "<group>";
+		};
+		AE0100000000000000000006 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AE010000000000000000000B;
+			buildPhases = (AE0100000000000000000008);
+			buildRules = ();
+			dependencies = ();
+			name = PerfMonitorWidget;
+			productName = PerfMonitorWidget;
+			productReference = AE0100000000000000000007;
+			productType = "com.apple.product-type.app-extension";
+		};
+		AE0100000000000000000007 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.app-extension;
+			includeInIndex = 0;
+			path = PerfMonitorWidget.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		AE0100000000000000000008 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (AE0100000000000000000009, AE010000000000000000000E);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AE0100000000000000000009 = {
+			isa = PBXBuildFile;
+			fileRef = AE0100000000000000000005;
+		};
+		AE010000000000000000000A = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		AE010000000000000000000B = {
+			isa = XCConfigurationList;
+			buildConfigurations = (AE010000000000000000000C);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AE010000000000000000000C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_DEBUG_DYLIB = NO;
+				INFOPLIST_FILE = ../Resources/WidgetInfo.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = local.perfmonitor.widget;
+				PRODUCT_NAME = PerfMonitorWidget;
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		AE010000000000000000000D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ../Sources/PerfMonitor/Views/MonitorInstrumentView.swift;
+			sourceTree = "<group>";
+		};
+		AE010000000000000000000E = {
+			isa = PBXBuildFile;
+			fileRef = AE010000000000000000000D;
+		};
+	};
+	rootObject = AE0100000000000000000001;
+}

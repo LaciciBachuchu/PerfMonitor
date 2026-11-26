@@ -18,15 +18,32 @@ struct ChargingCard: View {
                        sub: p.minutesToFull.map { "约 \($0) 分钟充满" } ?? p.minutesToEmpty.map { "约 \($0 / 60) 时 \($0 % 60) 分可用" })
                 Metric(label: "USB-C 输入", value: p.onAC ? Fmt.watts(p.systemInW) : "未接电源",
                        sub: p.adapter.map { String(format: "%.0fV × %.2fA", $0.volts, $0.amps) })
-                Metric(label: "接口对外供电", value: Fmt.watts(p.portsOutW), color: p.portsOutW > 0 ? .blue : .primary,
-                       sub: p.portsOut.isEmpty ? "无设备取电" : p.portsOut.map { String(format: "口%d %.1fV×%.2fA", $0.index, $0.volts, $0.amps) }.joined(separator: " "))
+                Metric(label: "USB‑C 对外供电",
+                       value: p.portsOutTelemetryAvailable ? Fmt.watts(p.portsOutW) : "—",
+                       color: p.portsOutW > 0 ? .blue : .primary,
+                       sub: p.portsOutTelemetryAvailable ? nil : "暂无接口供电读数")
+            }
+            ForEach(p.portsOut) { port in
+                MetricRow {
+                    Metric(label: port.label, value: Fmt.watts(port.watts), color: .blue,
+                           sub: String(format: "%.2f V × %.2f A", port.volts, port.amps))
+                    Metric(label: "最近 60 秒平均", value: Fmt.watts(port.averageWattsLastMinute))
+                    Metric(label: "连续供电", value: port.continuousSeconds.map {
+                        Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+                    } ?? "—")
+                }
             }
             let h = monitor.history
+            let portIndices = Set(h.flatMap { $0.portWatts.map { Array($0.keys) } ?? [] }).sorted()
+            let portColors: [Color] = [.blue, .purple, .cyan, .pink]
+            let portSeries: [Sparkline.Series] = portIndices.enumerated().map { offset, index in
+                .init(name: "USB‑C \(index)", color: portColors[offset % portColors.count],
+                      values: h.map { $0.portWatts.map { $0[index] ?? 0 } })
+            }
             Sparkline(series: [
                 .init(name: "USB-C 输入", color: .green, values: h.map(\.inputW), fill: true),
                 .init(name: "电池", color: .orange, values: h.map(\.batteryW)),
-                .init(name: "接口对外", color: .blue, values: h.map(\.portsOutW)),
-            ], unit: "W")
+            ] + portSeries, unit: "W")
             InfoLine(items: [
                 p.adapter.map { String(format: "适配器 %.0f W（%@）", $0.ratedW, $0.description) } ?? "未接适配器",
                 p.adapter?.maxOfferedW.map { String(format: "PD 档位表最高 %.0f W", $0) } ?? "",

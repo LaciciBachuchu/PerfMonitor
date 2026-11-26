@@ -6,7 +6,7 @@ enum MCPServer {
     private static let tools: [[String: Any]] = [
         [
             "name": "get_system_status",
-            "description": "Mac 当前整体状态：一句话摘要、瓶颈诊断（是否撞温度墙、CPU/GPU/内存/磁盘瓶颈）、CPU/GPU 占用与频率、各部件温度、热压力、内存压力与换页、整机/CPU/GPU 功耗、充电与接口对外供电、电池，以及占用最高的应用。先调用这个。",
+            "description": "Mac 当前整体状态：瓶颈诊断、CPU/GPU、内存、温度、整机与部件功耗、电池和充电、逐 USB-C 接口供电（即时瓦数、最近 60 秒平均和连续供电时间），以及占用最高的应用。",
             "inputSchema": ["type": "object", "properties": ["top": ["type": "integer", "description": "返回多少个最忙的应用，默认 8"]]],
         ],
         [

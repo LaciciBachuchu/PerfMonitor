@@ -1,5 +1,7 @@
 import Foundation
 import Observation
+import OSLog
+import WidgetKit
 
 struct Snapshot {
     var time = Date()
@@ -52,12 +54,12 @@ final class Engine {
         _ = io.sample(); _ = system.sample(); _ = procs.sample()
     }
 
-    func sample() -> Snapshot {
+    func sample(atInterval interval: TimeInterval = 0) -> Snapshot {
         var s = Snapshot()
         s.io = io.sample() ?? last.io
         s.sensors = sensors.sample()
         s.system = system.sample()
-        s.power = power.sample()
+        s.power = power.sample(at: s.time, portGapLimit: max(10, interval * 1.5))
         tick += 1
         if !lightMode || tick % 3 == 0 || last.processes.isEmpty {
             let p = procs.sample()
@@ -92,7 +94,8 @@ struct HistoryPoint: Identifiable {
     let pTemp: Double?, eTemp: Double?, gpuTemp: Double?, socTemp: Double?
     let pFreq: Double, eFreq: Double
     let memUsed: Double, memCompressed: Double, swapUsed: Double   // GB
-    let inputW: Double, batteryW: Double, portsOutW: Double
+    let inputW: Double, batteryW: Double
+    let portWatts: [Int: Double]?
 }
 
 @Observable
@@ -132,6 +135,9 @@ final class Monitor {
 
     @ObservationIgnored private let queue = DispatchQueue(label: "perfmonitor.sampler", qos: .utility)
     @ObservationIgnored private var timer: DispatchSourceTimer?
+    @ObservationIgnored private var lidPower: LidPowerObserver?
+    @ObservationIgnored private var regularInterval: TimeInterval = 2
+    @ObservationIgnored private var scheduledInterval: TimeInterval = 0
     @ObservationIgnored private var engine: Engine!
     @ObservationIgnored private var tick = 0
     /// Latest snapshot for the HTTP API, readable from any thread.
@@ -141,27 +147,46 @@ final class Monitor {
     init() {
         tracks = tracking.all()
         tracking.onChange = { [weak self] list in self?.tracks = list }
+        lidPower = LidPowerObserver { [weak self] woke in
+            guard let self else { return }
+            self.queue.async { self.scheduleSampling(force: woke) }
+        }
         queue.async { [self] in
             engine = Engine()
             let hw = HardwareInfo.gather(io: engine.io)
             DispatchQueue.main.async { self.hardware = hw }
         }
         refreshPowerState()
-        start()
+        queue.async { self.scheduleSampling() }
     }
 
-    func start() {
-        timer?.cancel()
-        let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 1, repeating: interval, leeway: .milliseconds(200))
-        t.setEventHandler { [weak self] in self?.sampleOnce() }
-        t.resume()
-        timer = t
+    private func scheduleSampling(force: Bool = false, power: PowerSampler.Result? = nil) {
+        let closedOnBattery = lidPower?.isClosedOnBattery(using: power) == true
+        let next = closedOnBattery ? max(regularInterval, 15) : regularInterval
+        guard force || next != scheduledInterval || timer == nil else { return }
+        scheduledInterval = next
+        let deadline = DispatchTime.now() + (power == nil ? .milliseconds(500) : .milliseconds(Int(next * 1000)))
+        let leeway: DispatchTimeInterval = .milliseconds(closedOnBattery ? 600 : 200)
+        if let timer {
+            timer.schedule(deadline: deadline, repeating: next, leeway: leeway)
+        } else {
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: deadline, repeating: next, leeway: leeway)
+            timer.setEventHandler { [weak self] in self?.sampleOnce() }
+            self.timer = timer
+            timer.resume()
+        }
+        Logger(subsystem: "local.perfmonitor", category: "Sampling").info(
+            "Sampling every \(next, privacy: .public) seconds; lid closed on battery: \(closedOnBattery, privacy: .public)"
+        )
     }
 
     func setInterval(_ seconds: Double) {
         interval = seconds
-        start()
+        queue.async {
+            self.regularInterval = seconds
+            self.scheduleSampling()
+        }
     }
 
     func refreshPowerState() {
@@ -228,9 +253,11 @@ final class Monitor {
 
     private func sampleOnce() {
         guard let engine else { return }
-        engine.lightMode = !dashboardVisible
+        // A decimated process scan can exceed the tracker's 30-second gap limit at the slower cadence.
+        engine.lightMode = !dashboardVisible && (scheduledInterval * 3 < 30 || !tracking.hasActive)
         engine.networkEnabled = (wantsNetwork && dashboardVisible) || tracking.wantsNetwork
-        let s = engine.sample()
+        let s = engine.sample(atInterval: scheduledInterval)
+        scheduleSampling(power: s.power)
         lock.lock(); latest = s; lock.unlock()
         if s.processesFresh { tracking.ingest(s) }
 
@@ -241,14 +268,18 @@ final class Monitor {
             pFreq: s.io.pCluster.freqMHz, eFreq: s.io.eCluster.freqMHz,
             memUsed: s.system.memory.used / 1_073_741_824, memCompressed: s.system.memory.compressed / 1_073_741_824,
             swapUsed: s.system.memory.swapUsed / 1_073_741_824,
-            inputW: s.power.onAC ? (s.power.systemInW ?? 0) : 0, batteryW: s.power.batteryW, portsOutW: s.power.portsOutW
+            inputW: s.power.onAC ? (s.power.systemInW ?? 0) : 0, batteryW: s.power.batteryW,
+            portWatts: s.power.portsOutTelemetryAvailable ? Dictionary(uniqueKeysWithValues: s.power.portsOut.map { ($0.index, $0.watts) }) : nil
         )
         tick += 1
+        let firstSample = tick == 1
         let refreshMode = tick % 60 == 0
         let sensors = wantsAllSensors && tick % 2 == 0 ? engine.allSensors() : nil
 
         DispatchQueue.main.async {
             self.snapshot = s
+            if firstSample { WidgetCenter.shared.reloadTimelines(ofKind: "PerfMonitor") }
+            DesktopInstrumentController.shared.update(with: s)
             let text = "\(s.socTemp.map { String(format: "%.0f°", $0) } ?? "—") \(String(format: "%.1fW", s.totalW))"
             if text != self.menuBarText { self.menuBarText = text }
             let hot = s.system.thermal >= .moderate

@@ -3,11 +3,41 @@ import IOKit
 
 /// Charging, adapter and USB-C power-out telemetry from AppleSmartBattery.
 final class PowerSampler {
-    struct Port: Codable {
+    enum PortLocation: String, Codable {
+        case leftRear = "left_rear"
+        case leftFront = "left_front"
+    }
+
+    struct Port: Codable, Identifiable {
         var index: Int
         var volts: Double
         var amps: Double
         var watts: Double
+        var location: PortLocation?
+        var averageWattsLastMinute: Double?
+        var continuousSeconds: Int?
+        var id: Int { index }
+        var label: String { PowerSampler.portLabel(index, location: location) }
+    }
+
+    private static let modelID = HardwareInfo.sysctlString("hw.model")
+
+    static func portLocation(_ index: Int) -> PortLocation? {
+        // On MacBook Neo, HPM port 1 exposes DisplayPort/USB 3 and port 2 exposes USB 2.
+        guard modelID == "Mac17,5" else { return nil }
+        switch index {
+        case 1: return .leftRear
+        case 2: return .leftFront
+        default: return nil
+        }
+    }
+
+    static func portLabel(_ index: Int, location: PortLocation?) -> String {
+        switch location {
+        case .leftRear: return "左后 USB‑C（靠转轴）"
+        case .leftFront: return "左前 USB‑C（靠耳机孔）"
+        case nil: return "USB‑C 端口 \(index)"
+        }
     }
 
     struct Adapter: Codable {
@@ -33,6 +63,7 @@ final class PowerSampler {
         var adapter: Adapter?
         /// Power the Mac is supplying to devices on its own ports.
         var portsOut: [Port] = []
+        var portsOutTelemetryAvailable = false
         var health: Double?
         var cycles: Int?
         var designCapacityMAh: Int?
@@ -45,6 +76,13 @@ final class PowerSampler {
     }
 
     private var service: io_service_t = 0
+    private struct PortSample {
+        let date: Date
+        let watts: [Int: Double]
+        let gapLimit: TimeInterval
+    }
+    private var portSamples: [PortSample] = []
+    private var portActiveSince: [Int: Date] = [:]
 
     init() {
         service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
@@ -52,7 +90,7 @@ final class PowerSampler {
 
     deinit { if service != 0 { IOObjectRelease(service) } }
 
-    func sample() -> Result {
+    func sample(at now: Date = .now, portGapLimit: TimeInterval = 10) -> Result {
         var r = Result()
         guard service != 0 else { return r }
         func prop(_ key: String) -> Any? {
@@ -94,14 +132,19 @@ final class PowerSampler {
         }
 
         if let outs = prop("PowerOutDetails") as? [[String: Any]] {
-            r.portsOut = outs.compactMap { o in
-                let w = (num(o["Watts"]) ?? 0) / 1000
-                guard w > 0.05 else { return nil }
-                return Port(index: (o["PortIndex"] as? NSNumber)?.intValue ?? 0,
-                            volts: (num(o["AdapterVoltage"]) ?? 0) / 1000,
-                            amps: (num(o["Current"]) ?? 0) / 1000,
-                            watts: w)
+            r.portsOutTelemetryAvailable = true
+            var active: [Int: Port] = [:]
+            for o in outs {
+                guard let index = (o["PortIndex"] as? NSNumber)?.intValue, index >= 0,
+                      let milliwatts = num(o["Watts"]), milliwatts.isFinite, milliwatts > 50 else { continue }
+                active[index] = Port(index: index, volts: (num(o["AdapterVoltage"]) ?? 0) / 1000,
+                                     amps: (num(o["Current"]) ?? 0) / 1000, watts: milliwatts / 1000,
+                                     location: Self.portLocation(index))
             }
+            r.portsOut = updatePorts(active, at: now, gapLimit: portGapLimit)
+        } else {
+            portSamples.removeAll(keepingCapacity: true)
+            portActiveSince.removeAll(keepingCapacity: true)
         }
 
         // Newer Macs keep capacities inside BatteryData; Nominal/Design matches System Settings.
@@ -118,5 +161,36 @@ final class PowerSampler {
             r.thermallyLimitedChargeSeconds = (c["TimeChargingThermallyLimited"] as? NSNumber)?.intValue
         }
         return r
+    }
+
+    private func updatePorts(_ active: [Int: Port], at now: Date, gapLimit: TimeInterval) -> [Port] {
+        if let previous = portSamples.last {
+            let gap = now.timeIntervalSince(previous.date)
+            if gap <= 0 || gap > max(previous.gapLimit, gapLimit) {
+                portSamples.removeAll(keepingCapacity: true)
+                portActiveSince.removeAll(keepingCapacity: true)
+            }
+        }
+        portActiveSince = portActiveSince.filter { active[$0.key] != nil }
+        for index in active.keys where portActiveSince[index] == nil { portActiveSince[index] = now }
+
+        let cutoff = now.addingTimeInterval(-60)
+        portSamples.append(PortSample(date: now, watts: active.mapValues(\.watts), gapLimit: gapLimit))
+        // Keep one reading at or before the cutoff to measure the overlapping interval.
+        if let start = portSamples.lastIndex(where: { $0.date <= cutoff }), start > 0 {
+            portSamples.removeFirst(start)
+        }
+        let elapsed = now.timeIntervalSince(max(cutoff, portSamples[0].date))
+        var energy: [Int: Double] = [:]
+        for (earlier, later) in zip(portSamples, portSamples.dropFirst()) {
+            let seconds = later.date.timeIntervalSince(max(cutoff, earlier.date))
+            for (index, watts) in earlier.watts { energy[index, default: 0] += watts * seconds }
+        }
+        return active.values.sorted { $0.index < $1.index }.map { port in
+            var port = port
+            port.averageWattsLastMinute = elapsed > 0 ? (energy[port.index] ?? 0) / elapsed : nil
+            port.continuousSeconds = portActiveSince[port.index].map { Int(now.timeIntervalSince($0)) }
+            return port
+        }
     }
 }

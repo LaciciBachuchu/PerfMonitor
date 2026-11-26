@@ -18,6 +18,7 @@ struct MenuBarView: View {
     @Environment(Monitor.self) private var monitor
     @Environment(\.openWindow) private var openWindow
     @AppStorage(FloatingPanelController.defaultsKey) private var floating = false
+    @AppStorage(DesktopInstrumentController.defaultsKey) private var desktopInstrument = false
 
     var body: some View {
         let s = monitor.snapshot
@@ -57,10 +58,14 @@ struct MenuBarView: View {
             }
 
             Divider()
+            HStack(spacing: 16) {
+                Toggle("悬浮窗", isOn: $floating)
+                Toggle("桌面仪表盘", isOn: $desktopInstrument)
+            }
+            .toggleStyle(.checkbox)
             HStack {
                 Button("打开监控面板") { AppDelegate.showDashboard() }
                 Button("性能追踪") { openWindow(id: "tracks"); NSApp.activate(ignoringOtherApps: true) }
-                Toggle("悬浮窗", isOn: $floating).toggleStyle(.checkbox)
                 Spacer()
                 Button("退出") { NSApp.terminate(nil) }
             }

@@ -9,6 +9,12 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <notify.h>
+#include <IOKit/pwr_mgt/IOPM.h>
+
+// Swift cannot import the function-like IOKit macro behind this message.
+static inline uint32_t CSensorsClamshellChangeMessage(void) {
+    return kIOPMMessageClamshellStateChange;
+}
 
 // MARK: - IOReport
 

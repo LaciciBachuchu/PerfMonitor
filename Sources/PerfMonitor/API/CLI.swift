@@ -189,8 +189,15 @@ enum CLI {
                      m.swapInsPerSec, m.swapOutsPerSec))
         var pw = String(format: "功耗  整机 %.1f W  CPU %.2f  GPU %.2f  ANE %.2f", p.systemW, p.cpuW, p.gpuW, p.aneW)
         if let i = p.usbcInputW { pw += String(format: "  USB-C 输入 %.1f W", i) }
-        pw += String(format: "  电池 %+.1f W  接口对外 %.1f W", p.batteryW, p.portsOutW)
+        pw += String(format: "  电池 %+.1f W", p.batteryW)
+        pw += p.portsOutTelemetryAvailable == false ? "  接口对外 —" : String(format: "  接口对外 %.1f W", p.portsOutW)
         print(pw)
+        for port in p.portsOut {
+            var detail = String(format: "  %@  %.2f W", port.label, port.watts)
+            if let average = port.averageWattsLastMinute { detail += String(format: "  最近 60 秒平均 %.2f W", average) }
+            if let seconds = port.continuousSeconds { detail += "  连续供电 \(seconds) 秒" }
+            print(detail)
+        }
         print("\n进程（按应用合并，按 CPU 排序）")
         printProcesses(r.topProcesses)
     }

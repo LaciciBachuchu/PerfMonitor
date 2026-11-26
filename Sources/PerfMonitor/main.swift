@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server = HTTPServer(source: monitor)
         server?.start()
         FloatingPanelController.shared.attach(monitor)
+        DesktopInstrumentController.shared.attach(monitor)
     }
 
     // Closing the dashboard keeps the menu bar item running.
@@ -22,6 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         Self.showDashboard()
         return false
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if urls.contains(where: { $0.scheme == "perfmonitor" && $0.host == "dashboard" }) {
+            Self.showDashboard()
+        }
     }
 
     static func showDashboard() {

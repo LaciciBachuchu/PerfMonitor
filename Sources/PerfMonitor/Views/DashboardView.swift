@@ -296,7 +296,8 @@ struct DashboardToolbar: ToolbarContent {
     let status: PowerStatus
     @Binding var showProcesses: Bool
     @State private var showInfo = false
-    @AppStorage("floatingPanel") private var floating = false
+    @AppStorage(FloatingPanelController.defaultsKey) private var floating = false
+    @AppStorage(DesktopInstrumentController.defaultsKey) private var desktopInstrument = false
 
     var body: some ToolbarContent {
         let ps = monitor.powerState
@@ -359,6 +360,10 @@ struct DashboardToolbar: ToolbarContent {
             Toggle(isOn: $floating) { Label("悬浮窗", systemImage: "pip") }
                 .toggleStyle(.button).glassButton()
                 .help("悬浮窗")
+
+            Toggle(isOn: $desktopInstrument) { Label("桌面仪表盘", systemImage: "desktopcomputer") }
+                .toggleStyle(.button).glassButton()
+                .help("桌面仪表盘")
 
             Toggle(isOn: $showProcesses) { Label("进程", systemImage: "sidebar.right") }
                 .toggleStyle(.button).glassButton()

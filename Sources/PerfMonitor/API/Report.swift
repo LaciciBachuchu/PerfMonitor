@@ -37,6 +37,7 @@ struct StatusReport: Codable {
         var batteryW: Double            // + charging, − discharging
         var portsOutW: Double
         var portsOut: [PowerSampler.Port]
+        var portsOutTelemetryAvailable: Bool?
         var adapter: PowerSampler.Adapter?
     }
     struct Battery: Codable {
@@ -109,7 +110,8 @@ struct StatusReport: Codable {
                         compressedBytes: m.compressed)
         power = Power(systemW: s.totalW, cpuW: s.io.cpuW, gpuW: s.io.gpuW, aneW: s.io.aneW,
                       usbcInputW: s.power.onAC ? s.power.systemInW : nil, batteryW: s.power.batteryW,
-                      portsOutW: s.power.portsOutW, portsOut: s.power.portsOut, adapter: s.power.adapter)
+                      portsOutW: s.power.portsOutW, portsOut: s.power.portsOut,
+                      portsOutTelemetryAvailable: s.power.portsOutTelemetryAvailable, adapter: s.power.adapter)
         battery = s.power.hasBattery ? Battery(
             percent: s.power.percent * 100, charging: s.power.batteryW > 0.05, onAc: s.power.onAC,
             healthPct: s.power.health.map { $0 * 100 }, cycles: s.power.cycles,

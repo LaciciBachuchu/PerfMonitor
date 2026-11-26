@@ -12,6 +12,7 @@
 set -euo pipefail
 
 APP="$1"
+SCRIPT_DIR="${0:A:h}"
 DIR="$HOME/Library/Application Support/PerfMonitor/signing"
 KC="$DIR/signing.keychain-db"
 PASSFILE="$DIR/keychain-password"
@@ -48,9 +49,16 @@ CNF
 fi
 
 security unlock-keychain -p "$(cat "$PASSFILE")" "$KC"
-if codesign --force --keychain "$KC" --sign "$NAME" "$APP" 2>/dev/null; then
+sign_app() {
+    local widget="$APP/Contents/PlugIns/PerfMonitorWidget.appex"
+    if [[ -d "$widget" ]]; then
+        codesign --force "$@" --entitlements "$SCRIPT_DIR/../Resources/Widget.entitlements" "$widget" || return 1
+    fi
+    codesign --force "$@" "$APP"
+}
+if sign_app --keychain "$KC" --sign "$NAME" 2>/dev/null; then
     echo "Signed with \"$NAME\""
 else
-    codesign --force --sign - "$APP"
+    sign_app --sign -
     echo "warning: stable signing failed, fell back to ad-hoc (permissions will reset on rebuild)" >&2
 fi
