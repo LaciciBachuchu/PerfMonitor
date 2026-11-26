@@ -273,10 +273,10 @@ private final class DesktopInstrumentGlassView: NSView {
 
             let settings: [(String, Double)] = [
                 ("inputBlurRadius", 2),
-                ("inputFaceColorMatrixBlack", dark ? 0.0 : 0.24),
-                ("inputFaceColorMatrixWhite", dark ? 0.48 : 0.96),
-                ("inputRefractionDistance0", -20),
-                ("inputRefractionOpacity", 0.95),
+                ("inputFaceColorMatrixBlack", dark ? 0.0 : 0.18),
+                ("inputFaceColorMatrixWhite", dark ? 0.35 : 0.84),
+                // Keep the inner lens and suppress the outer pass that repeats the straight backdrop.
+                ("inputRefractionOpacity", 0),
             ] + keys.filter { $0.hasPrefix("inputBlurOpacity") }.map { ($0, 0.12) }
             for (key, value) in settings where keys.contains(key) {
                 guard let current = filter.value(forKey: key) as? NSNumber,

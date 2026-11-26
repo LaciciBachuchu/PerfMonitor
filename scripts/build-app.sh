@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 swift build -c release --product PerfMonitor
 WIDGET_BUILD="$PWD/.build/widget"
 VERSION=1.7.8
-BUILD_NUMBER=29
+BUILD_NUMBER=32
 xcodebuild -project WidgetExtension/PerfMonitorWidget.xcodeproj -target PerfMonitorWidget \
   -configuration Release -quiet CONFIGURATION_BUILD_DIR="$WIDGET_BUILD" OBJROOT="$WIDGET_BUILD/Intermediate" \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" build
